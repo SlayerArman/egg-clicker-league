@@ -15,6 +15,11 @@ run/main_scene="uid://cm0qj6xq35rg3"
 config/features=PackedStringArray("4.7", "Mobile")
 config/icon="res://icon.svg"
 
+[autoload]
+
+AudioManager="*uid://ykf58b2disk1"
+SaveManager="*uid://bxf6da7a6gmle"
+
 [display]
 
 window/size/viewport_width=1080

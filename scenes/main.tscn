@@ -11,6 +11,22 @@
 [ext_resource type="Texture2D" uid="uid://c38mu34yapsf2" path="res://assets/art/eggs/egg8.png" id="9_ya4ey"]
 [ext_resource type="Texture2D" uid="uid://cx0m15lt17ey6" path="res://assets/art/eggs/egg9.png" id="10_eb6dy"]
 
+[sub_resource type="LabelSettings" id="LabelSettings_choun"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_choun"]
+bg_color = Color(0.29072073, 0.29072073, 0.2907206, 1)
+corner_radius_top_left = 22
+corner_radius_top_right = 22
+corner_radius_bottom_right = 22
+corner_radius_bottom_left = 22
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_ya4ey"]
+bg_color = Color(0.8572912, 0.6224971, 3.85046e-07, 1)
+corner_radius_top_left = 44
+corner_radius_top_right = 44
+corner_radius_bottom_right = 44
+corner_radius_bottom_left = 44
+
 [sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_sugp2"]
 
 [sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_0wfyh"]
@@ -1105,13 +1121,31 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/margin_left = 40
-theme_override_constants/margin_top = 40
-theme_override_constants/margin_right = 40
-theme_override_constants/margin_bottom = 40
+theme_override_constants/margin_left = 72
+theme_override_constants/margin_top = 48
+theme_override_constants/margin_right = 48
+theme_override_constants/margin_bottom = 48
 
 [node name="VBox" type="VBoxContainer" parent="UI" unique_id=618425134]
 layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="TopRow" type="HBoxContainer" parent="UI/VBox" unique_id=1948921079]
+layout_mode = 2
+
+[node name="CoinsLabel" type="Label" parent="UI/VBox/TopRow" unique_id=41091515]
+layout_mode = 2
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_font_sizes/font_size = 42
+label_settings = SubResource("LabelSettings_choun")
+horizontal_alignment = 3
+vertical_alignment = 1
+
+[node name="MuteButton" type="Button" parent="UI/VBox/TopRow" unique_id=403299975]
+custom_minimum_size = Vector2(180, 80)
+layout_mode = 2
+theme_override_font_sizes/font_size = 30
+text = "SFX: ON"
 
 [node name="EggTitleLabel" type="Label" parent="UI/VBox" unique_id=689300165]
 layout_mode = 2
@@ -1127,12 +1161,12 @@ theme_override_font_sizes/font_size = 48
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="CoinsLabel" type="Label" parent="UI/VBox" unique_id=41091515]
+[node name="HPBar" type="ProgressBar" parent="UI/VBox" unique_id=426733800]
+custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
-theme_override_colors/font_color = Color(0, 0, 0, 1)
-theme_override_font_sizes/font_size = 42
-horizontal_alignment = 1
-vertical_alignment = 1
+theme_override_styles/background = SubResource("StyleBoxFlat_choun")
+theme_override_styles/fill = SubResource("StyleBoxFlat_ya4ey")
+show_percentage = false
 
 [node name="EggButton" type="Button" parent="." unique_id=1949929195]
 custom_minimum_size = Vector2(400, 500)

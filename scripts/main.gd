@@ -3,7 +3,9 @@ extends Control
 const FLOATING_TEXT_SCENE: PackedScene = preload("res://scenes/floating_text.tscn")
 
 @onready var egg_title_label: Label = $UI/VBox/EggTitleLabel
-@onready var coins_label: Label = $UI/VBox/CoinsLabel
+@onready var coins_label: Label = $UI/VBox/TopRow/CoinsLabel
+@onready var mute_button: Button = $UI/VBox/TopRow/MuteButton
+@onready var hp_bar: ProgressBar = $UI/VBox/HPBar
 @onready var hp_label: Label = $UI/VBox/HPLabel
 @onready var egg_button: BaseButton = $EggButton
 @onready var egg_sprite: AnimatedSprite2D = $EggButton/EggSprite
@@ -21,25 +23,78 @@ var _base_sprite_scale: Vector2 = Vector2.ONE
 var _base_button_pos: Vector2 = Vector2.ZERO
 var _last_crack_frame: int = 0
 
+var _bar_tween: Tween
 var _pop_tween: Tween
 var _flash_tween: Tween
 var _shake_tween: Tween
 
 
 func _ready() -> void:
+	get_tree().set_auto_accept_quit(false)
+	
+	mute_button.pressed.connect(_on_mute_pressed)
 	_base_sprite_scale = egg_sprite.scale
 	await get_tree().process_frame
 	_base_button_pos = egg_button.position
 	egg_button.pressed.connect(_on_egg_pressed)
-	_setup_egg(egg_index)
+	
+	_load_progress()
 
 
-func _setup_egg(index: int) -> void:
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT:
+			_save_progress()
+		NOTIFICATION_WM_CLOSE_REQUEST:
+			_save_progress()
+			get_tree().quit()
+		NOTIFICATION_WM_GO_BACK_REQUEST:
+			_save_progress()
+			get_tree().quit()
+
+
+func _load_progress() -> void:
+	var saved: Dictionary = SaveManager.load_game()
+	egg_index = clampi(saved["egg_index"], 0, EggConstants.EGGS.size() - 1)
+	coins = maxi(saved["coins"], 0)
+	tap_power = maxi(saved["tap_power"], 1)
+	
+	# Restore mute state
+	var saved_muted: bool = saved["is_muted"]
+	AudioManager.is_muted = saved_muted
+	var bus_idx: int = AudioServer.get_bus_index("Master")
+	AudioServer.set_bus_mute(bus_idx, saved_muted)
+	mute_button.text = "SFX: OFF" if saved_muted else "SFX: ON"
+	
+	_setup_egg(egg_index, saved["clicks_left"])
+
+
+func _save_progress() -> void:
+	var save_egg_index: int = egg_index
+	var save_clicks_left: int = clicks_left
+	if is_opening:
+		save_egg_index = (egg_index + 1) % EggConstants.EGGS.size()
+		save_clicks_left = EggConstants.EGGS[save_egg_index]["clicks"]
+	
+	SaveManager.save_game({
+		"egg_index": save_egg_index,
+		"clicks_left": save_clicks_left,
+		"coins": coins,
+		"tap_power": tap_power,
+		"is_muted": AudioManager.is_muted,
+	})
+
+
+func _setup_egg(index: int, override_clicks_left: int = -1) -> void:
 	egg_index = clampi(index, 0, EggConstants.EGGS.size() - 1)
 	var data: Dictionary = EggConstants.EGGS[egg_index]
 	
 	max_clicks = data["clicks"]
-	clicks_left = max_clicks
+	if override_clicks_left > 0 and override_clicks_left <= max_clicks:
+		clicks_left = override_clicks_left
+	else:
+		clicks_left = max_clicks
+	
 	is_opening = false
 	_last_crack_frame = 0
 	
@@ -47,7 +102,7 @@ func _setup_egg(index: int) -> void:
 	if egg_sprite.sprite_frames and egg_sprite.sprite_frames.has_animation(anim_name):
 		egg_sprite.animation = anim_name
 		egg_sprite.pause()
-		egg_sprite.frame = 0
+		_update_crack_frame()
 	else:
 		push_warning("Missing animation in SpriteFrames: " + anim_name)
 	
@@ -68,6 +123,10 @@ func _on_egg_pressed() -> void:
 		advanced_crack = _update_crack_frame()
 	
 	_play_jiggle(advanced_crack)
+	if advanced_crack:
+		AudioManager.play_crack()
+	else:
+		AudioManager.play_tap()
 	_play_hit_flash()
 	_spawn_tap_particles(advanced_crack)
 	_spawn_floating_text("-%d" % tap_power, advanced_crack)
@@ -150,9 +209,11 @@ func _play_open_sequence() -> void:
 	var data: Dictionary = EggConstants.EGGS[egg_index]
 	coins += data["reward"]
 	_update_ui()
+	_save_progress()
 	
 	break_particles.restart()
 	break_particles.emitting = true
+	AudioManager.play_break()
 	_play_shake(18.0)
 	Input.vibrate_handheld(60)
 	
@@ -171,6 +232,7 @@ func _play_open_sequence() -> void:
 	
 	var next_index: int = (egg_index + 1) % EggConstants.EGGS.size()
 	_setup_egg(next_index)
+	_save_progress()
 	
 	egg_sprite.scale = Vector2.ZERO
 	var in_tween := create_tween()
@@ -183,3 +245,16 @@ func _update_ui() -> void:
 	egg_title_label.text = "#%d %s" % [egg_index + 1, data["name"]]
 	coins_label.text = "Coins: %d" % coins
 	hp_label.text = "%d / %d" % [clicks_left, max_clicks]
+	
+	hp_bar.max_value = max_clicks
+	if _bar_tween and _bar_tween.is_valid():
+		_bar_tween.kill()
+	_bar_tween = create_tween()
+	_bar_tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_bar_tween.tween_property(hp_bar, "value", float(clicks_left), 0.14)
+
+
+func _on_mute_pressed() -> void:
+	var muted: bool = AudioManager.toggle_mute()
+	mute_button.text = "SFX: OFF" if muted else "SFX: ON"
+	_save_progress()
