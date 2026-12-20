@@ -1,0 +1,13 @@
+[gd_scene format=3 uid="uid://bx0rhxpv77ws3"]
+
+[ext_resource type="Script" uid="uid://dij2qeju0lgvf" path="res://scripts/floating_text.gd" id="1_45khh"]
+
+[node name="FloatingText" type="Label" unique_id=281052152]
+offset_right = 40.0
+offset_bottom = 23.0
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 10
+theme_override_font_sizes/font_size = 52
+text = "-1"
+horizontal_alignment = 1
+script = ExtResource("1_45khh")

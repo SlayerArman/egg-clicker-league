@@ -1,10 +1,14 @@
 extends Control
 
+const FLOATING_TEXT_SCENE: PackedScene = preload("res://scenes/floating_text.tscn")
+
 @onready var egg_title_label: Label = $UI/VBox/EggTitleLabel
 @onready var coins_label: Label = $UI/VBox/CoinsLabel
 @onready var hp_label: Label = $UI/VBox/HPLabel
 @onready var egg_button: BaseButton = $EggButton
 @onready var egg_sprite: AnimatedSprite2D = $EggButton/EggSprite
+@onready var tap_particles: CPUParticles2D = $EggButton/TapParticles
+@onready var break_particles: CPUParticles2D = $EggButton/BreakParticles
 
 var egg_index: int = 0 # 0 to 19
 var max_clicks: int = 10
@@ -14,11 +18,18 @@ var coins: int = 0
 var is_opening: bool = false
 
 var _base_sprite_scale: Vector2 = Vector2.ONE
+var _base_button_pos: Vector2 = Vector2.ZERO
+var _last_crack_frame: int = 0
+
 var _pop_tween: Tween
+var _flash_tween: Tween
+var _shake_tween: Tween
 
 
 func _ready() -> void:
 	_base_sprite_scale = egg_sprite.scale
+	await get_tree().process_frame
+	_base_button_pos = egg_button.position
 	egg_button.pressed.connect(_on_egg_pressed)
 	_setup_egg(egg_index)
 
@@ -30,8 +41,8 @@ func _setup_egg(index: int) -> void:
 	max_clicks = data["clicks"]
 	clicks_left = max_clicks
 	is_opening = false
+	_last_crack_frame = 0
 	
-	# Load the right animation and pause at frame 0 (unbroken)
 	var anim_name: String = data["anim"]
 	if egg_sprite.sprite_frames and egg_sprite.sprite_frames.has_animation(anim_name):
 		egg_sprite.animation = anim_name
@@ -41,6 +52,8 @@ func _setup_egg(index: int) -> void:
 		push_warning("Missing animation in SpriteFrames: " + anim_name)
 	
 	egg_sprite.scale = _base_sprite_scale
+	egg_sprite.rotation = 0.0
+	egg_sprite.modulate = Color.WHITE
 	_update_ui()
 
 
@@ -49,35 +62,87 @@ func _on_egg_pressed() -> void:
 		return
 	
 	clicks_left = maxi(clicks_left - tap_power, 0)
-	_play_spring_pop()
+	var advanced_crack: bool = false
+	
+	if clicks_left > 0:
+		advanced_crack = _update_crack_frame()
+	
+	_play_jiggle(advanced_crack)
+	_play_hit_flash()
+	_spawn_tap_particles(advanced_crack)
+	_spawn_floating_text("-%d" % tap_power, advanced_crack)
+	_play_shake(12.0 if advanced_crack else 5.0)
+	
+	Input.vibrate_handheld(22 if advanced_crack else 12)
 	
 	if clicks_left == 0:
 		_play_open_sequence()
 	else:
-		_update_crack_frame()
 		_update_ui()
 
 
-func _update_crack_frame() -> void:
-	# Maps damage progress (0.0 -> <1.0) onto frame indices 0..9
+func _update_crack_frame() -> bool:
 	var clicks_done: int = max_clicks - clicks_left
 	var progress: float = float(clicks_done) / float(max_clicks)
 	var target_frame: int = mini(
 		int(progress * EggConstants.CRACK_FRAME_COUNT),
 		EggConstants.CRACK_FRAME_COUNT - 1
 	)
+	var changed: bool = target_frame > _last_crack_frame
+	_last_crack_frame = target_frame
 	egg_sprite.frame = target_frame
+	return changed
 
 
-func _play_spring_pop() -> void:
+func _play_jiggle(extra_punch: bool) -> void:
 	if _pop_tween and _pop_tween.is_valid():
 		_pop_tween.kill()
 	
-	# Squash on impact, then spring back with a subtle overshoot
-	egg_sprite.scale = _base_sprite_scale * Vector2(1.12, 0.88)
-	_pop_tween = create_tween()
+	var squash: Vector2 = Vector2(1.24, 0.78) if extra_punch else Vector2(1.16, 0.85)
+	var tilt_deg: float = randf_range(9.0, 14.0) if extra_punch else randf_range(5.0, 9.0)
+	var tilt_dir: float = -1.0 if randf() < 0.5 else 1.0
+	
+	egg_sprite.scale = _base_sprite_scale * squash
+	egg_sprite.rotation_degrees = tilt_deg * tilt_dir
+	
+	_pop_tween = create_tween().set_parallel(true)
 	_pop_tween.set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
-	_pop_tween.tween_property(egg_sprite, "scale", _base_sprite_scale, 0.28)
+	_pop_tween.tween_property(egg_sprite, "scale", _base_sprite_scale, 0.42)
+	_pop_tween.tween_property(egg_sprite, "rotation_degrees", 0.0, 0.45)
+
+
+func _play_hit_flash() -> void:
+	if _flash_tween and _flash_tween.is_valid():
+		_flash_tween.kill()
+	
+	egg_sprite.modulate = Color(1.6, 1.6, 1.6, 1.0)
+	_flash_tween = create_tween()
+	_flash_tween.tween_property(egg_sprite, "modulate", Color.WHITE, 0.11)
+
+
+func _spawn_tap_particles(extra_burst: bool) -> void:
+	var spawn_global: Vector2 = get_global_mouse_position()
+	tap_particles.global_position = spawn_global
+	tap_particles.amount = 16 if extra_burst else 9
+	tap_particles.restart()
+	tap_particles.emitting = true
+
+
+func _spawn_floating_text(value_text: String, highlight: bool) -> void:
+	var ft: FloatingText = FLOATING_TEXT_SCENE.instantiate()
+	add_child(ft)
+	var spawn_pos: Vector2 = get_global_mouse_position() + Vector2(0, -30)
+	ft.play(value_text, spawn_pos, highlight)
+
+
+func _play_shake(strength: float) -> void:
+	if _shake_tween and _shake_tween.is_valid():
+		_shake_tween.kill()
+	
+	_shake_tween = create_tween()
+	_shake_tween.tween_property(egg_button, "position", _base_button_pos + Vector2(randf_range(-strength, strength), randf_range(-strength, strength)), 0.03)
+	_shake_tween.tween_property(egg_button, "position", _base_button_pos + Vector2(randf_range(-strength * 0.5, strength * 0.5), randf_range(-strength * 0.5, strength * 0.5)), 0.03)
+	_shake_tween.tween_property(egg_button, "position", _base_button_pos, 0.04)
 
 
 func _play_open_sequence() -> void:
@@ -86,30 +151,31 @@ func _play_open_sequence() -> void:
 	coins += data["reward"]
 	_update_ui()
 	
-	# Jump to frame index 10 (11th frame) and play through index 14 (15th frame)
+	break_particles.restart()
+	break_particles.emitting = true
+	_play_shake(18.0)
+	Input.vibrate_handheld(60)
+	
 	var anim_name: String = data["anim"]
 	if egg_sprite.sprite_frames and egg_sprite.sprite_frames.has_animation(anim_name):
 		egg_sprite.frame = EggConstants.OPEN_START_FRAME
 		egg_sprite.play(anim_name)
 		await egg_sprite.animation_finished
 	else:
-		await get_tree().create_timer(0.3).timeout
+		await get_tree().create_timer(0.35).timeout
 	
-	# Brief pop-out before swapping to the next egg
 	var out_tween := create_tween()
 	out_tween.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
 	out_tween.tween_property(egg_sprite, "scale", Vector2.ZERO, 0.16)
 	await out_tween.finished
 	
-	# Advance to next egg (wraps to egg_1 after egg_20 if desired, or stops)
 	var next_index: int = (egg_index + 1) % EggConstants.EGGS.size()
 	_setup_egg(next_index)
 	
-	# Bounce the new egg in
 	egg_sprite.scale = Vector2.ZERO
 	var in_tween := create_tween()
 	in_tween.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	in_tween.tween_property(egg_sprite, "scale", _base_sprite_scale, 0.24)
+	in_tween.tween_property(egg_sprite, "scale", _base_sprite_scale, 0.28)
 
 
 func _update_ui() -> void:

@@ -1073,6 +1073,13 @@ animations = [{
 "speed": 5.0
 }]
 
+[sub_resource type="Gradient" id="Gradient_choun"]
+colors = PackedColorArray(1, 0.95686275, 0.8627451, 1, 1, 1, 1, 1)
+
+[sub_resource type="Gradient" id="Gradient_ya4ey"]
+offsets = PackedFloat32Array(0.022167487, 1)
+colors = PackedColorArray(1, 0.83137256, 0.32156864, 1, 1, 1, 1, 1)
+
 [node name="Main" type="Control" unique_id=166329404]
 layout_mode = 3
 anchors_preset = 15
@@ -1153,3 +1160,40 @@ position = Vector2(210, 260)
 scale = Vector2(4.4400005, 4.4400005)
 sprite_frames = SubResource("SpriteFrames_o5qli")
 animation = &"egg_9"
+
+[node name="TapParticles" type="CPUParticles2D" parent="EggButton" unique_id=876938459]
+position = Vector2(210, 260)
+emitting = false
+amount = 10
+lifetime = 0.45
+one_shot = true
+explosiveness = 0.95
+direction = Vector2(0, -1)
+spread = 180.0
+gravity = Vector2(0, 900)
+initial_velocity_min = 180.0
+initial_velocity_max = 380.0
+angular_velocity_min = -360.0
+angular_velocity_max = 360.0
+scale_amount_min = 8.0
+scale_amount_max = 16.0
+color = Color(1, 0.95686275, 0.8627451, 1)
+color_ramp = SubResource("Gradient_choun")
+
+[node name="BreakParticles" type="CPUParticles2D" parent="EggButton" unique_id=332159426]
+position = Vector2(210, 260)
+emitting = false
+amount = 10
+lifetime = 0.85
+one_shot = true
+explosiveness = 0.95
+direction = Vector2(0, -1)
+spread = 180.0
+gravity = Vector2(0, 900)
+initial_velocity_min = 260.0
+initial_velocity_max = 620.0
+angular_velocity_min = -360.0
+angular_velocity_max = 360.0
+scale_amount_min = 12.0
+scale_amount_max = 24.0
+color_ramp = SubResource("Gradient_ya4ey")
