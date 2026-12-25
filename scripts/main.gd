@@ -2,6 +2,10 @@ extends Control
 
 const FLOATING_TEXT_SCENE: PackedScene = preload("res://scenes/floating_text.tscn")
 
+const TAP_BASE_COST: int = 10
+const AUTO_BASE_COST: int = 25
+const COST_GROWTH: float = 1.65
+
 @onready var egg_title_label: Label = $UI/VBox/EggTitleLabel
 @onready var coins_label: Label = $UI/VBox/TopRow/CoinsLabel
 @onready var mute_button: Button = $UI/VBox/TopRow/MuteButton
@@ -11,11 +15,16 @@ const FLOATING_TEXT_SCENE: PackedScene = preload("res://scenes/floating_text.tsc
 @onready var egg_sprite: AnimatedSprite2D = $EggButton/EggSprite
 @onready var tap_particles: CPUParticles2D = $EggButton/TapParticles
 @onready var break_particles: CPUParticles2D = $EggButton/BreakParticles
+@onready var tap_upgrade_button: Button = $UpgradeBar/HBox/TapUpgradeButton
+@onready var auto_upgrade_button: Button = $UpgradeBar/HBox/AutoUpgradeButton
+@onready var auto_timer: Timer = $AutoTimer
 
-var egg_index: int = 0 # 0 to 19
+var egg_index: int = 0
 var max_clicks: int = 10
 var clicks_left: int = 10
 var tap_power: int = 1
+var tap_level: int = 0
+var auto_level: int = 0
 var coins: int = 0
 var is_opening: bool = false
 
@@ -33,6 +42,10 @@ func _ready() -> void:
 	get_tree().set_auto_accept_quit(false)
 	
 	mute_button.pressed.connect(_on_mute_pressed)
+	tap_upgrade_button.pressed.connect(_on_tap_upgrade_pressed)
+	auto_upgrade_button.pressed.connect(_on_auto_upgrade_pressed)
+	auto_timer.timeout.connect(_on_auto_timer_timeout)
+	
 	_base_sprite_scale = egg_sprite.scale
 	await get_tree().process_frame
 	_base_button_pos = egg_button.position
@@ -57,9 +70,13 @@ func _load_progress() -> void:
 	var saved: Dictionary = SaveManager.load_game()
 	egg_index = clampi(saved["egg_index"], 0, EggConstants.EGGS.size() - 1)
 	coins = maxi(saved["coins"], 0)
-	tap_power = maxi(saved["tap_power"], 1)
+	tap_level = maxi(saved["tap_level"], 0)
+	auto_level = maxi(saved["auto_level"], 0)
+	tap_power = 1 + tap_level
 	
-	# Restore mute state
+	if auto_level > 0:
+		auto_timer.start()
+	
 	var saved_muted: bool = saved["is_muted"]
 	AudioManager.is_muted = saved_muted
 	var bus_idx: int = AudioServer.get_bus_index("Master")
@@ -81,8 +98,51 @@ func _save_progress() -> void:
 		"clicks_left": save_clicks_left,
 		"coins": coins,
 		"tap_power": tap_power,
+		"tap_level": tap_level,
+		"auto_level": auto_level,
 		"is_muted": AudioManager.is_muted,
 	})
+
+
+func _get_tap_upgrade_cost() -> int:
+	return int(round(TAP_BASE_COST * pow(COST_GROWTH, tap_level)))
+
+
+func _get_auto_upgrade_cost() -> int:
+	return int(round(AUTO_BASE_COST * pow(COST_GROWTH, auto_level)))
+
+
+func _on_tap_upgrade_pressed() -> void:
+	var cost: int = _get_tap_upgrade_cost()
+	if coins < cost:
+		return
+	coins -= cost
+	tap_level += 1
+	tap_power = 1 + tap_level
+	AudioManager.play_crack()
+	Input.vibrate_handheld(18)
+	_update_ui()
+	_save_progress()
+
+
+func _on_auto_upgrade_pressed() -> void:
+	var cost: int = _get_auto_upgrade_cost()
+	if coins < cost:
+		return
+	coins -= cost
+	auto_level += 1
+	if auto_timer.is_stopped():
+		auto_timer.start()
+	AudioManager.play_crack()
+	Input.vibrate_handheld(18)
+	_update_ui()
+	_save_progress()
+
+
+func _on_auto_timer_timeout() -> void:
+	if is_opening or auto_level <= 0:
+		return
+	_apply_damage(auto_level, false)
 
 
 func _setup_egg(index: int, override_clicks_left: int = -1) -> void:
@@ -115,24 +175,30 @@ func _setup_egg(index: int, override_clicks_left: int = -1) -> void:
 func _on_egg_pressed() -> void:
 	if is_opening:
 		return
-	
-	clicks_left = maxi(clicks_left - tap_power, 0)
+	_apply_damage(tap_power, true)
+
+
+func _apply_damage(amount: int, is_manual_tap: bool) -> void:
+	clicks_left = maxi(clicks_left - amount, 0)
 	var advanced_crack: bool = false
 	
 	if clicks_left > 0:
 		advanced_crack = _update_crack_frame()
 	
-	_play_jiggle(advanced_crack)
-	if advanced_crack:
-		AudioManager.play_crack()
+	if is_manual_tap:
+		_play_jiggle(advanced_crack)
+		if advanced_crack:
+			AudioManager.play_crack()
+		else:
+			AudioManager.play_tap()
+		_play_hit_flash()
+		_spawn_tap_particles(advanced_crack)
+		_spawn_floating_text("-%d" % amount, get_global_mouse_position() + Vector2(0, -30), advanced_crack)
+		_play_shake(12.0 if advanced_crack else 5.0)
+		Input.vibrate_handheld(22 if advanced_crack else 12)
 	else:
-		AudioManager.play_tap()
-	_play_hit_flash()
-	_spawn_tap_particles(advanced_crack)
-	_spawn_floating_text("-%d" % tap_power, advanced_crack)
-	_play_shake(12.0 if advanced_crack else 5.0)
-	
-	Input.vibrate_handheld(22 if advanced_crack else 12)
+		_play_jiggle(false)
+		_spawn_floating_text("-%d" % amount, egg_sprite.global_position + Vector2(randf_range(-50, 50), -110), false)
 	
 	if clicks_left == 0:
 		_play_open_sequence()
@@ -187,10 +253,9 @@ func _spawn_tap_particles(extra_burst: bool) -> void:
 	tap_particles.emitting = true
 
 
-func _spawn_floating_text(value_text: String, highlight: bool) -> void:
+func _spawn_floating_text(value_text: String, spawn_pos: Vector2, highlight: bool) -> void:
 	var ft: FloatingText = FLOATING_TEXT_SCENE.instantiate()
 	add_child(ft)
-	var spawn_pos: Vector2 = get_global_mouse_position() + Vector2(0, -30)
 	ft.play(value_text, spawn_pos, highlight)
 
 
@@ -252,6 +317,14 @@ func _update_ui() -> void:
 	_bar_tween = create_tween()
 	_bar_tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_bar_tween.tween_property(hp_bar, "value", float(clicks_left), 0.14)
+	
+	var tap_cost: int = _get_tap_upgrade_cost()
+	tap_upgrade_button.text = "Tap Lv.%d (+1)\n%d coins" % [tap_level, tap_cost]
+	tap_upgrade_button.disabled = coins < tap_cost
+	
+	var auto_cost: int = _get_auto_upgrade_cost()
+	auto_upgrade_button.text = "Auto Lv.%d (+1/s)\n%d coins" % [auto_level, auto_cost]
+	auto_upgrade_button.disabled = coins < auto_cost
 
 
 func _on_mute_pressed() -> void:

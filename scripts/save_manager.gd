@@ -20,6 +20,8 @@ func load_game() -> Dictionary:
 		"clicks_left": -1,
 		"coins": 0,
 		"tap_power": 1,
+		"tap_level": 0,
+		"auto_level": 0,
 		"is_muted": false,
 	}
 	

@@ -1231,3 +1231,34 @@ angular_velocity_max = 360.0
 scale_amount_min = 12.0
 scale_amount_max = 24.0
 color_ramp = SubResource("Gradient_ya4ey")
+
+[node name="UpgradeBar" type="MarginContainer" parent="." unique_id=583702731]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_constants/margin_left = 40
+theme_override_constants/margin_top = 40
+theme_override_constants/margin_right = 40
+theme_override_constants/margin_bottom = 56
+
+[node name="HBox" type="HBoxContainer" parent="UpgradeBar" unique_id=973744816]
+layout_mode = 2
+theme_override_constants/separation = 24
+
+[node name="TapUpgradeButton" type="Button" parent="UpgradeBar/HBox" unique_id=2107651291]
+custom_minimum_size = Vector2(0, 130)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 30
+
+[node name="AutoUpgradeButton" type="Button" parent="UpgradeBar/HBox" unique_id=2013208412]
+custom_minimum_size = Vector2(0, 130)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 30
+
+[node name="AutoTimer" type="Timer" parent="." unique_id=1721291905]
